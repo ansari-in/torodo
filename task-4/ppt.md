@@ -1,7 +1,5 @@
 # Presentation Slides (For Gemini Web PPT Generation)
 
-> Copy and paste the outline below into Gemini web to generate a clean, 8-slide PowerPoint presentation (5-minute talk).
-
 ---
 
 ### Slide 1 — Title
