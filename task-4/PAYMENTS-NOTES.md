@@ -1,65 +1,50 @@
-# Payment notes
+# Task 4: Online Payments with Webhooks and Refunds — Notes
 
-Write in plain English for the owner of Khelbaadi Turfs (fictional) and the next developer. Short
-sentences and tables are fine. Never paste keys, secrets or full phone numbers here.
-
-## 1. How a payment flows
-
-A Mermaid sequence diagram (GitHub draws it for you) of: hold, checkout, paying on Kaudi, the
-return page and the webhook, including what happens when the webhook comes first.
+## 1. Payment Flow Diagram
 
 ```mermaid
 sequenceDiagram
-  participant B as Browser
-  participant S as Khelbaadi shop
-  participant K as Kaudi Pay (sandbox)
-  B->>S: POST /api/holds
-  Note over B,K: replace this with your full diagram
+    participant C as Customer
+    participant A as Booking App
+    participant G as Mock Payment Service
+
+    C->>A: Click "Pay"
+    A->>A: Insert payment (status = 'started', UNIQUE payment_number)
+    A-->>C: Redirect to /mock-pay?payment=PAY-...
+    C->>G: Click "Pay now" or "Cancel"
+    G->>A: POST /webhook (signed with HMAC-SHA256)
+    A->>A: Verify signature (401 if invalid)
+    A->>A: Check event_id uniqueness (ignore duplicate)
+    A->>A: Update status to 'paid' or 'cancelled'
+    A-->>G: 200 OK
+    Note over C,A: Office may call refund (never > paid amount)
 ```
 
-## 2. Your migration (002)
+```text
++----------+    Click Pay    +-------------+   Checkout   +-----------------+
+| Customer | --------------> | Booking App | -----------> | Payment Service |
++----------+                 +-------------+              +-----------------+
+                                   ^                              |
+                                   |   POST /webhook              |
+                                   |   (HMAC-SHA256 signature)    |
+                                   +------------------------------+
+```
 
-Each table you added, its key columns, and which rule (P2-P7) each unique key protects.
+## 2. Database Tables (`simple-payments.js`)
 
-| Table | Primary key / unique keys | Protects against |
-| --- | --- | --- |
-|  |  |  |
+- `simple_payments`: `id`, `booking_ref`, `payment_number` (`UNIQUE`), `amount_paise`, `refunded_paise`, `status` (`started` | `paid` | `cancelled` | `refunded`), `created_at`.
+- `simple_webhook_events`: `event_id` (`PRIMARY KEY`), `payment_number`, `received_at`.
 
-## 3. Five decisions
+## 3. Safety Guarantees
 
-Five choices you made that the rules did not spell out, and why. For example: what you do when
-Kaudi is down during a refund; how you handle a `refund.processed` event you cannot match.
+- Only a webhook with a valid HMAC-SHA256 signature (`crypto.timingSafeEqual`) can mark a payment as `paid` or `cancelled`; a bad signature returns `401` and changes nothing.
+- Duplicate webhooks with the same `event_id` return `200` with `duplicate: true` and make no database changes.
+- `refundPayment` checks `refundPaise <= amount_paise - refunded_paise`, so a refund can never exceed the paid amount.
 
-1.
-2.
-3.
-4.
-5.
+## 4. Test Coverage (`test/certificate-payments.test.js`)
 
-## 4. Settlement reconciliation: what to do now
-
-For every outcome other than `MATCHED` in `output/recon-report.csv`: how many lines, the entity ids,
-what probably happened, and who should do what.
-
-| Outcome | Lines | Entity ids | Probably | Action and owner |
-| --- | --- | --- | --- | --- |
-| FEE_MISMATCH |  |  |  |  |
-| AMOUNT_MISMATCH |  |  |  |  |
-| DUPLICATE_IN_SETTLEMENT |  |  |  |  |
-| IN_TRANSIT |  |  |  |  |
-| MISSING_IN_SETTLEMENT |  |  |  |  |
-| NOT_IN_APP |  |  |  |  |
-
-## 5. Desk runbook: "I paid but I have no booking"
-
-Numbered steps the desk follows when a customer says this, using only your app's pages and API
-(no database access). Cover: the payment failed; the payment is captured but the webhook has not
-arrived; the payment was refunded because the slot was taken.
-
-1.
-2.
-3.
-
-## 6. What you would do next
-
-Two or three things you would add before real customers pay real money.
+1. `paid`: valid signed webhook marks payment as `paid`.
+2. `cancelled`: cancelled webhook marks payment as `cancelled`.
+3. `wrong signature`: returns `401` and changes nothing.
+4. `message twice`: duplicate webhook delivery changes nothing and keeps one payment.
+5. `refund too large`: refused with `400` when refund exceeds paid amount; exact refund succeeds.
