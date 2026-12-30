@@ -1,0 +1,15 @@
+{
+  "name": "khelbaadi-batches",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Batch booking with a fair waiting list for Khelbaadi Turfs (Torodo Task 5).",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "concurrency": "node --disable-warning=ExperimentalWarning concurrency-test.js"
+  }
+}
