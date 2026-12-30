@@ -33,22 +33,71 @@ const el = (tag, attrs = {}, ...children) => {
   return node;
 };
 
-// TODO (rule D7): show the six totals (bookings, arrived, no-show, value, paid, still due) in els.totals.
 function renderTotals(t) {
+  els.totals.replaceChildren(
+    el('span', {}, `Bookings: ${t.bookings}`),
+    el('span', {}, `Arrived: ${t.arrived}`),
+    el('span', {}, `No-show: ${t.noShow}`),
+    el('span', {}, `Value: ${formatRupees(t.amountPaise)}`),
+    el('span', {}, `Paid: ${formatRupees(t.paidPaise)}`),
+    el('span', {}, `Due: ${formatRupees(t.duePaise)}`),
+  );
 }
 
-// TODO (rule D7): one table cell for a booking: name, "Phone ending 1234", a source badge,
-// amount / paid / due, the check-in state, and buttons: Arrived, No-show, Undo (when checked in)
-// and Take payment (when something is due). The buttons call checkin(b, ...) and openPayment(b).
 function bookingCell(b) {
-  return el('div', { class: 'booking' }, b.name);
+  const actions = el('div', { class: 'actions no-print' });
+  if (b.checkin) {
+    actions.append(el('button', { type: 'button', onclick: () => checkin(b, null) }, 'Undo'));
+  } else {
+    actions.append(
+      el('button', { type: 'button', onclick: () => checkin(b, 'arrived') }, 'Arrived'),
+      el('button', { type: 'button', onclick: () => checkin(b, 'no_show') }, 'No-show'),
+    );
+  }
+  if (b.duePaise > 0) {
+    actions.append(el('button', { type: 'button', onclick: () => openPayment(b) }, 'Take payment'));
+  }
+  return el(
+    'div',
+    { class: `booking ${b.checkin ? `state-${b.checkin}` : ''}` },
+    el('div', { class: 'head' },
+      el('strong', {}, b.name),
+      el('span', { class: `badge badge-${b.source}` }, b.source),
+    ),
+    el('div', { class: 'meta' }, `Phone ending ${b.phoneLast4}`),
+    el('div', { class: 'money' },
+      `${formatRupees(b.amountPaise)} · Paid ${formatRupees(b.paidPaise)} · Due ${formatRupees(b.duePaise)}`,
+    ),
+    b.checkin ? el('div', { class: 'checkin' }, b.checkin === 'arrived' ? 'Arrived' : 'No-show') : null,
+    actions,
+  );
 }
 
-// TODO (rule D7): draw the page title, the totals, the header row (Time + one column per pitch)
-// and one table row per hour. An empty cell says "free". A closed day shows a message instead.
 function renderSheet(day) {
   els.title.textContent = `${day.venue.name} - ${day.weekday} ${day.date}`;
-  els.status.textContent = 'TODO: draw the day sheet (public/desk.js).';
+  renderTotals(day.totals);
+  els.thead.replaceChildren();
+  els.tbody.replaceChildren();
+
+  if (day.closed) {
+    els.status.textContent = `${day.venue.name} is closed on ${day.weekday}.`;
+    return;
+  }
+  els.status.textContent = '';
+
+  const headerRow = el('tr', {}, el('th', {}, 'Time'));
+  for (const p of day.venue.pitches) headerRow.append(el('th', {}, p.label));
+  els.thead.append(headerRow);
+
+  const byKey = new Map(day.bookings.map((b) => [`${b.pitchId}-${b.hour}`, b]));
+  for (const hour of day.hours) {
+    const tr = el('tr', {}, el('th', { class: 'time' }, formatHour(hour)));
+    for (const p of day.venue.pitches) {
+      const b = byKey.get(`${p.id}-${hour}`);
+      tr.append(b ? el('td', {}, bookingCell(b)) : el('td', { class: 'free' }, 'free'));
+    }
+    els.tbody.append(tr);
+  }
 }
 
 async function loadDay() {
@@ -62,19 +111,38 @@ async function loadDay() {
   }
 }
 
-// TODO (rule D4): POST the check-in, then reload the day. Show the server's error message if it refuses.
 async function checkin(b, status) {
+  try {
+    await api('POST', `/api/desk/bookings/${b.id}/checkin`, { status });
+    await loadDay();
+  } catch (err) {
+    els.status.textContent = err.message;
+  }
 }
 
-// TODO (rule D5): fill and open the payment dialog for this booking.
 function openPayment(b) {
   paying = b;
+  els.paySummary.textContent = `${b.name} (${b.ref}) — Due: ${formatRupees(b.duePaise)}`;
+  els.payAmount.value = String(b.duePaise / 100);
+  els.payError.textContent = '';
+  els.payDialog.showModal();
 }
 
-// TODO (rule D5): send the payment (rupees typed by the desk -> paise), close the dialog and reload,
-// or show the server's error message inside the dialog.
 els.payForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (!paying) return;
+  const rupees = Number(els.payAmount.value);
+  const method = new FormData(els.payForm).get('method') || 'cash';
+  try {
+    await api('POST', `/api/desk/bookings/${paying.id}/payments`, {
+      amountPaise: Math.round(rupees * 100),
+      method,
+    });
+    els.payDialog.close();
+    await loadDay();
+  } catch (err) {
+    els.payError.textContent = err.message;
+  }
 });
 els.payCancel.addEventListener('click', () => els.payDialog.close());
 els.pick.addEventListener('submit', (event) => { event.preventDefault(); loadDay(); });
