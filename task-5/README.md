@@ -14,6 +14,11 @@ npm start
 - **Office Desk Page:** `http://localhost:3000/desk` — view all members and the waiting list ordered oldest-first (phones masked).
 - **Concurrency Script:** `npm run concurrency` — sends 20 simultaneous joins for the last place in `KB1` (capacity 12).
 
+![App Screenshot1](./Screenshot1-Home.png)
+![App Screenshot2](./Screenshot2-Desk.png)
+
+
+
 ## What Is Guaranteed
 
 - **No double entries:** SQLite partial unique index `one_active_entry_per_person_course` on `(course_id, phone) WHERE status IN ('member', 'waiting')`.
