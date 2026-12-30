@@ -8,6 +8,8 @@
 > Data notice: all data is synthetic and created for Torodo. Khelbaadi Turfs, its venues, customers, academies and phone numbers are made up.
 
 ---
+![App Screenshot](./screenshot.png)
+
 
 ## The situation
 
